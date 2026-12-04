@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Shopping List</title>
-  <meta name="description" content="A clean, mobile-friendly shopping list stored locally in your browser.">
+  <meta name="description" content="A clean, mobile-friendly shopping list synced across your devices.">
   <link rel="icon" type="image/svg+xml" href="./favicon.svg">
   <link rel="stylesheet" href="./styles.css">
 </head>
@@ -13,12 +13,86 @@
     <header class="app-header">
       <div class="title-row">
         <h1>Shopping List</h1>
-        <span id="status-summary" class="status-badge" aria-live="polite">0 to buy</span>
+        <span id="status-summary" class="status-badge" aria-live="polite" hidden>0 to buy</span>
       </div>
-      <p class="subtitle">Saved automatically in this browser</p>
+      <div class="header-bar">
+        <p id="sync-status" class="subtitle">Synced across your devices</p>
+        <div id="toolbar-actions" class="toolbar-actions" hidden>
+          <button id="sync-button" type="button" class="ghost-button" aria-label="Refresh shopping list">
+            Sync
+          </button>
+          <button id="toggle-passcode-panel" type="button" class="ghost-button">
+            Change code
+          </button>
+          <button id="lock-button" type="button" class="ghost-button">
+            Lock
+          </button>
+        </div>
+      </div>
     </header>
 
-    <main class="app-main">
+    <div id="error-banner" class="error-banner" role="alert" hidden></div>
+
+    <!-- Passcode Unlock View (shown once per device) -->
+    <section id="auth-view" class="card-panel" aria-labelledby="auth-heading">
+      <h2 id="auth-heading" class="panel-title">Enter Shared Passcode</h2>
+      <p class="panel-description">
+        Enter your passcode once on this device to view and edit the shared shopping list.
+      </p>
+      <form id="auth-form" class="stack-form" autocomplete="off" novalidate>
+        <label for="passcode-input" class="field-label">Passcode</label>
+        <div class="password-row">
+          <input
+            id="passcode-input"
+            name="passcode"
+            type="password"
+            class="item-input"
+            placeholder="Enter shared passcode..."
+            autocapitalize="off"
+            autocorrect="off"
+            spellcheck="false"
+            enterkeyhint="go"
+          >
+          <button id="toggle-passcode-visibility" type="button" class="secondary-button">
+            Show
+          </button>
+        </div>
+        <p id="auth-error" class="form-error" role="alert" hidden></p>
+        <button id="unlock-button" type="submit" class="add-button full-width">
+          Unlock List
+        </button>
+      </form>
+    </section>
+
+    <!-- Main Shared Shopping List View -->
+    <main id="list-view" class="app-main" hidden>
+      <!-- Optional inline panel to change the shared passcode -->
+      <section id="change-code-panel" class="card-panel compact-panel" aria-labelledby="change-code-heading" hidden>
+        <div class="panel-header-row">
+          <h2 id="change-code-heading" class="panel-title">Change Shared Passcode</h2>
+          <button id="cancel-change-code" type="button" class="ghost-button">Close</button>
+        </div>
+        <p class="panel-description">
+          Updates the passcode in the database. Other devices will need the new code next time they sync.
+        </p>
+        <form id="change-code-form" class="stack-form" autocomplete="off" novalidate>
+          <label for="new-passcode-input" class="field-label">New passcode (min. 4 characters)</label>
+          <input
+            id="new-passcode-input"
+            type="text"
+            class="item-input"
+            placeholder="Type new passcode..."
+            autocapitalize="off"
+            autocorrect="off"
+            spellcheck="false"
+          >
+          <p id="change-code-feedback" class="form-feedback" role="status" hidden></p>
+          <button id="save-code-button" type="submit" class="add-button">
+            Save New Passcode
+          </button>
+        </form>
+      </section>
+
       <form id="add-form" class="add-form" autocomplete="off" novalidate>
         <label for="item-input" class="visually-hidden">New item</label>
         <input
@@ -35,11 +109,15 @@
         <button id="add-button" type="submit" class="add-button">Add</button>
       </form>
 
+      <p id="loading-state" class="empty-state" hidden>
+        Loading shared shopping list...
+      </p>
+
       <p id="empty-state" class="empty-state" hidden>
         Your shopping list is empty. Add an item above when you need something.
       </p>
 
-      <section id="to-buy-section" class="list-section" aria-labelledby="to-buy-heading">
+      <section id="to-buy-section" class="list-section" aria-labelledby="to-buy-heading" hidden>
         <div class="section-header">
           <h2 id="to-buy-heading" class="section-title">To buy</h2>
           <span id="to-buy-count" class="section-count">0</span>
