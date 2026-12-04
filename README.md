@@ -1,19 +1,16 @@
 # Shopping List
 
-A clean, mobile-friendly **Shopping List** web app built with plain HTML, CSS, and JavaScript, backed by a cloud PostgreSQL database (**Supabase**) so your list stays synced across phones, tablets, and computers.
+A clean, mobile-friendly **Shopping List** web app and **Telegram AI Agent** (supporting text and voice messages) backed by a shared cloud PostgreSQL database (**Supabase**).
 
 ## Features
 
-- **Shared Cloud Database:** Items are stored in PostgreSQL (not in browser storage), so changes made on one device appear across all your other devices.
-- **Passcode Protected:** Protected server-side with a bcrypt-hashed shared passcode (`pgcrypto` + `SECURITY DEFINER` RPC functions in [`supabase/schema.sql`](./supabase/schema.sql)). Enter the passcode once per device to unlock; strangers visiting the public GitHub Pages URL cannot read or modify your list.
-- **Ready on initial database setup:** Seeded with `Detersivo piatti` and `Sale lavastoviglie` unchecked. If you delete every item, the database stays empty across reloads and devices.
+- **Shared Cloud Database:** Items are stored in PostgreSQL (not in browser storage), so changes made on the web app or in Telegram appear across all your devices.
+- **Telegram AI & Voice Agent:** Send natural-language text or 🎤 voice messages in any language (e.g. *"Aggiungi latte e uova e segna preso il detersivo piatti"*) to add, check off, uncheck, or delete items hands-free.
+- **Passcode Protected:** Protected server-side with a bcrypt-hashed shared passcode (`pgcrypto` + `SECURITY DEFINER` RPC functions in [`supabase/schema.sql`](./supabase/schema.sql)). Enter the passcode once per web browser or Telegram account to unlock.
 - **Preserves item names:** Keeps the exact language, casing, accents, and spelling you enter, while trimming leading/trailing whitespace and ignoring blank input.
-- **Easy status updates:** Check items off to mark them as purchased (kept readable and visually distinct), or uncheck them to move them back to the **To buy** list.
 - **Mobile-friendly controls:** Responsive layout with comfortable touch targets and readable text on narrow phone screens, plus one-tap **Sync**, **Change code**, and **Lock** controls.
 
-## Run Locally
-
-Because the app uses relative asset paths and zero build tools, you can run it with any static file server:
+## Run Web App Locally
 
 ```bash
 python3 -m http.server 8080
@@ -21,6 +18,18 @@ python3 -m http.server 8080
 
 Then open <http://localhost:8080> in your browser and enter your shared passcode.
 
-## Database Schema
+## Telegram Bot Setup
 
-The PostgreSQL schema and passcode-verified RPC functions live in [`supabase/schema.sql`](./supabase/schema.sql). All tables reside in a private `shopping_list` schema that is locked down from direct REST table queries; public clients can only invoke the passcode-checked RPC functions.
+The serverless Telegram webhook agent lives in [`supabase/functions/shopping-list-telegram/index.ts`](./supabase/functions/shopping-list-telegram/index.ts).
+
+1. Create a bot with [`@BotFather`](https://t.me/BotFather) (`/newbot`) to get your `TELEGRAM_BOT_TOKEN`.
+2. Create a Gemini API key in [Google AI Studio](https://aistudio.google.com/apikey) (`GEMINI_API_KEY`).
+3. Run the setup script to validate both keys, push Edge Function secrets, and register the Telegram webhook:
+
+```bash
+TELEGRAM_BOT_TOKEN="your-telegram-token" \
+GEMINI_API_KEY="your-gemini-key" \
+node scripts/setup-telegram-bot.mjs
+```
+
+4. Open your bot in Telegram and send your shared passcode once to link your Telegram account.
