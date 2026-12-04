@@ -4,7 +4,13 @@
 // and authorizes Telegram users once via the shared Shopping List passcode.
 
 const MAX_AUDIO_BYTES = 15 * 1024 * 1024; // 15 MB safety cap for voice/audio notes
-const DEFAULT_GEMINI_MODELS = ["gemini-flash-latest", "gemini-2.5-flash"];
+const DEFAULT_GEMINI_MODELS = [
+  "gemini-3.5-flash",
+  "gemini-3.5-flash-lite",
+  "gemini-3.7-flash",
+  "gemini-3.6-flash",
+  "gemini-3.8-flash"
+];
 
 interface ShoppingItem {
   id: string;
@@ -242,11 +248,13 @@ const GEMINI_TOOLS = [
   }
 ];
 
+const RETRYABLE_STATUSES = new Set([404, 429, 500, 502, 503, 504]);
+
 async function callGeminiGenerateContent(
   apiKey: string,
   models: string[],
   requestBody: Record<string, unknown>
-): Promise<Record<string, unknown>> {
+): Promise<{ data: Record<string, unknown>; usedModel: string }> {
   let lastError = "Unknown Gemini error";
 
   for (const model of models) {
@@ -264,12 +272,14 @@ async function callGeminiGenerateContent(
 
     const text = await res.text();
     if (res.ok) {
-      return JSON.parse(text) as Record<string, unknown>;
+      return {
+        data: JSON.parse(text) as Record<string, unknown>,
+        usedModel: model
+      };
     }
 
     lastError = `Model ${model} returned ${res.status}: ${text}`;
-    // Try fallback model only when model name is not found / deprecated
-    if (res.status !== 404) {
+    if (!RETRYABLE_STATUSES.has(res.status)) {
       break;
     }
   }
@@ -354,15 +364,23 @@ async function runShoppingListAgent(opts: {
     }
   ];
 
+  let lockedModel: string | null = null;
+
   for (let step = 0; step < 5; step++) {
-    const data = await callGeminiGenerateContent(geminiApiKey, models, {
-      systemInstruction,
-      contents,
-      tools: GEMINI_TOOLS,
-      generationConfig: {
-        temperature: 0.2
+    const candidateModels = lockedModel ? [lockedModel, lockedModel] : models;
+    const { data, usedModel } = await callGeminiGenerateContent(
+      geminiApiKey,
+      candidateModels,
+      {
+        systemInstruction,
+        contents,
+        tools: GEMINI_TOOLS,
+        generationConfig: {
+          temperature: 0.2
+        }
       }
-    });
+    );
+    lockedModel = usedModel;
 
     const candidates = (data.candidates as Array<Record<string, unknown>>) || [];
     const firstCandidate = candidates[0];
@@ -372,8 +390,16 @@ async function runShoppingListAgent(opts: {
     const parts = modelContent?.parts ?? [];
 
     const functionCalls = parts
-      .map((p) => p.functionCall as { name: string; args?: Record<string, unknown> } | undefined)
-      .filter((fc): fc is { name: string; args?: Record<string, unknown> } => Boolean(fc));
+      .map(
+        (p) =>
+          p.functionCall as
+            | { id?: string; name: string; args?: Record<string, unknown> }
+            | undefined
+      )
+      .filter(
+        (fc): fc is { id?: string; name: string; args?: Record<string, unknown> } =>
+          Boolean(fc)
+      );
 
     if (functionCalls.length === 0) {
       const replyText = parts
@@ -476,6 +502,7 @@ async function runShoppingListAgent(opts: {
 
       functionResponseParts.push({
         functionResponse: {
+          ...(call.id ? { id: call.id } : {}),
           name: call.name,
           response: result as Record<string, unknown>
         }
