@@ -4,12 +4,12 @@
 // and authorizes Telegram users once via the shared Shopping List passcode.
 
 const MAX_AUDIO_BYTES = 15 * 1024 * 1024; // 15 MB safety cap for voice/audio notes
+const PER_CALL_TIMEOUT_MS = 12000;
 const DEFAULT_GEMINI_MODELS = [
-  "gemini-3.5-flash",
+  "gemini-4-hydrogen",
   "gemini-3.5-flash-lite",
-  "gemini-3.7-flash",
-  "gemini-3.6-flash",
-  "gemini-3.8-flash"
+  "gemini-3.1-flash-lite",
+  "gemini-3.5-flash"
 ];
 
 interface ShoppingItem {
@@ -258,17 +258,26 @@ async function callGeminiGenerateContent(
   let lastError = "Unknown Gemini error";
 
   for (const model of models) {
-    const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
-      {
-        method: "POST",
-        headers: {
-          "x-goog-api-key": apiKey,
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify(requestBody)
-      }
-    );
+    let res: Response;
+    try {
+      res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+        {
+          method: "POST",
+          headers: {
+            "x-goog-api-key": apiKey,
+            "Content-Type": "application/json"
+          },
+          signal: AbortSignal.timeout(PER_CALL_TIMEOUT_MS),
+          body: JSON.stringify(requestBody)
+        }
+      );
+    } catch (fetchErr) {
+      lastError = `Model ${model} timed out or failed: ${
+        fetchErr instanceof Error ? fetchErr.message : String(fetchErr)
+      }`;
+      continue;
+    }
 
     const text = await res.text();
     if (res.ok) {
